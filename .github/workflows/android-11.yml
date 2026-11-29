@@ -20,6 +20,8 @@ env:
   UPSTREAM: https://github.com/anomalyco/hex.git
   CHANNEL: android-11-channel
   NDK: 27.2.12479018
+  # gh would otherwise target anomalyco/hex, the upstream remote this job adds.
+  GH_REPO: ${{ github.repository }}
 
 jobs:
   sync-build-release:
@@ -60,7 +62,7 @@ jobs:
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "tag=android11-$build" >> "$GITHUB_OUTPUT"
           echo "upstream=$(git rev-parse upstream/dev)" >> "$GITHUB_OUTPUT"
-          if git ls-remote --exit-code --tags origin "refs/tags/android11-$build" >/dev/null; then
+          if GH_TOKEN=${{ github.token }} gh release view "android11-$build" >/dev/null 2>&1; then
             echo "fresh=no" >> "$GITHUB_OUTPUT"
           else
             echo "fresh=yes" >> "$GITHUB_OUTPUT"
@@ -147,7 +149,7 @@ jobs:
           SIGNER: ${{ steps.apk.outputs.signer }}
         run: |
           git push origin HEAD:refs/heads/android-11
-          git tag "$TAG" && git push origin "refs/tags/$TAG"
+          git tag -f "$TAG" && git push origin "refs/tags/$TAG"
           sha=$(cut -d' ' -f1 "$FILE.sha256"); size=$(stat -c %s "$FILE"); asset=$(basename "$FILE")
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$asset"
           printf 'Hex for Android 11, built from anomalyco/hex dev %s plus the android-11 patch.\n\nAPK SHA-256: `%s`  \nSigning certificate SHA-256: `%s`\n' \
