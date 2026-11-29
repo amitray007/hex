@@ -103,7 +103,7 @@ android {
 
     defaultConfig {
         applicationId = "ly.anoma.hex"
-        minSdk = 31
+        minSdk = 30
         targetSdk = 36
         versionCode = 6
         versionName = "0.2.3"

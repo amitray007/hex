@@ -14,7 +14,6 @@ import android.os.Process
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.os.VibratorManager
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
@@ -29,6 +28,7 @@ import ly.anoma.hex.keyboard.StripNotice
 import ly.anoma.hex.keyboard.Tap
 import ly.anoma.hex.keyboard.TapCounts
 import ly.anoma.hex.keyboard.TapPlay
+import ly.anoma.hex.keyboard.defaultVibrator
 import ly.anoma.hex.keyboard.tap
 import ly.anoma.hex.keyboard.vibrates
 import ly.anoma.hex.speech.DictationPlace
@@ -140,7 +140,7 @@ internal object Diagnostics {
     /** A plainly stronger pulse on the same touch channel, without Hex's gates: felt here but not with Test tick means the
      * tick arrives too weak, or Hex's switch stops it; felt with neither means the phone stops touch vibration itself. */
     fun strongPulse(context: Context) {
-        val vibrator = context.getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return
+        val vibrator = defaultVibrator(context) ?: return
         val effect = VibrationEffect.createOneShot(80, if (vibrator.hasAmplitudeControl()) 255 else VibrationEffect.DEFAULT_AMPLITUDE)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
             vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
@@ -158,7 +158,7 @@ internal object Diagnostics {
 
     /** What each of Hex's taps plays on this phone, decided by KeyHaptics' own Tap.plays. */
     fun tapPlays(context: Context): List<Pair<Tap, TapPlay>> {
-        val vibrator = context.getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return emptyList()
+        val vibrator = defaultVibrator(context) ?: return emptyList()
         return Tap.entries.map { it to it.plays(vibrator) }
     }
 
@@ -205,7 +205,8 @@ internal object Diagnostics {
             // ROM's builder name, so it isn't used.
             "Phone: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), " +
                 "build ${Build.ID}, security patch ${Build.VERSION.SECURITY_PATCH}",
-            processorLine("${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}", cores, SpeechModel.debugRatings),
+            processorLine(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) "${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}" else Build.HARDWARE,
+                cores, SpeechModel.debugRatings),
             "Memory: ${gb(memory.totalMem)} total, ${gb(memory.availMem)} available" + if (memory.lowMemory) ", low" else "",
             "Speech: ${SpeechModel.threads} threads, $library, downloaded model " +
                 (if (ModelStore.small.installed(c) != null) "installed" else "not installed") +
@@ -219,7 +220,7 @@ internal object Diagnostics {
 
     private fun haptics(c: Context): List<String> {
         val haptics = TypingPreferences(c).haptics
-        val vibrator = c.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        val vibrator = defaultVibrator(c)
         fun system(name: String) = runCatching { Settings.System.getString(c.contentResolver, name) ?: "not set" }.getOrDefault("not readable")
         @SuppressLint("DiscouragedApi")
         val declared = Resources.getSystem().getIdentifier("config_keyboardVibrationSettingsSupported", "bool", "android")

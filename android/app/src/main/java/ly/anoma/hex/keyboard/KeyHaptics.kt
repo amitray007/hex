@@ -54,9 +54,14 @@ internal fun vibrates(haptics: Boolean) = haptics
  * felt on every phone; only this path plays, so a press is never felt twice. The taps are touch feedback
  * (USAGE_TOUCH; before Android 13, sonification audio attributes, which Android maps to it), so the
  * system's touch vibration setting and Do Not Disturb apply to them as to Android's own. */
+/** The phone's vibrator: VibratorManager's default from Android 12, the single Vibrator service before it. */
+internal fun defaultVibrator(context: Context): Vibrator? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+    else context.getSystemService(Vibrator::class.java)
+
 internal fun tap(context: Context, haptics: Boolean, tap: Tap) {
     if (!vibrates(haptics)) { TapCounts.stopped.incrementAndGet(); return }
-    val vibrator = context.getSystemService(VibratorManager::class.java)?.defaultVibrator ?: return
+    val vibrator = defaultVibrator(context) ?: return
     if (!vibrator.hasVibrator()) return
     val effect = tap.effect(vibrator)
     TapCounts.asked.incrementAndGet()
