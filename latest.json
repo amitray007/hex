@@ -1,0 +1,16 @@
+{
+  "versionCode": 2614,
+  "versionName": "0.2.3-preview.2614",
+  "version": "0.2.3",
+  "minSdk": 30,
+  "published": "2026-11-29",
+  "commit": "73082985c70bd351a50f76e8c65792be4af2f9b0",
+  "apk": {
+    "url": "https://github.com/amitray007/hex/releases/download/android11-2614/HexAndroid11-0.2.3-preview.2614.apk",
+    "size": 76473930,
+    "sha256": "c16c98787fd73ab209361d6dee4338838b07ae3cc23fc7b2fa90b9bf2550b382"
+  },
+  "notes": [
+    "Synced with Hex upstream 6244a1b57bc4"
+  ]
+}
