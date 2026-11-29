@@ -1,0 +1,181 @@
+# Keeps this fork's android-11 branch on top of anomalyco/hex dev and publishes a Hex Preview APK that runs on
+# Android 11 (API 30). See ANDROID-11.md. Runs daily and on demand; a run with nothing new publishes nothing.
+name: Android 11
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: android-11
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: https://github.com/anomalyco/hex.git
+  CHANNEL: android-11-channel
+  NDK: 27.2.12479018
+
+jobs:
+  sync-build-release:
+    if: github.repository == 'amitray007/hex'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Keep upstream workflows off in this fork (before the dev mirror push can trigger them)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows" --paginate -q '.workflows[] | select(.state == "active") | [.id, .path] | @tsv' |
+            while IFS=$'\t' read -r id path; do
+              [ "$path" = ".github/workflows/android-11.yml" ] || gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/$id/disable"
+            done
+
+      - uses: actions/checkout@v5
+        with:
+          ref: android-11
+          fetch-depth: 0
+          # GITHUB_TOKEN cannot push commits that change workflow files, and upstream's merges often do.
+          token: ${{ secrets.SYNC_TOKEN }}
+
+      - name: Merge upstream dev
+        id: sync
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream "$UPSTREAM"
+          git fetch --no-tags upstream dev
+          git push origin upstream/dev:refs/heads/dev || echo "::warning::dev mirror is not a fast-forward of upstream dev"
+          if ! git merge --no-edit upstream/dev; then
+            git merge --abort
+            echo "reason=Merging upstream dev into android-11 conflicts. Merge it by hand and push android-11." >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          build=$(git rev-list --count HEAD)
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "tag=android11-$build" >> "$GITHUB_OUTPUT"
+          echo "upstream=$(git rev-parse upstream/dev)" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/android11-$build" >/dev/null; then
+            echo "fresh=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "fresh=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-java@v5
+        if: steps.sync.outputs.fresh == 'yes'
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.sync.outputs.fresh == 'yes'
+
+      - name: Install Android SDK parts
+        if: steps.sync.outputs.fresh == 'yes'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;$NDK" "cmake;3.22.1" >/dev/null
+
+      - name: Check for calls newer than Android 11
+        id: api
+        if: steps.sync.outputs.fresh == 'yes'
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon :app:lintDebug --continue || true
+          report=app/build/reports/lint-results-debug.txt
+          [ -f "$report" ] || { echo "reason=Lint wrote no report." >> "$GITHUB_OUTPUT"; exit 1; }
+          if grep -q '\[NewApi\]' "$report"; then
+            grep '\[NewApi\]' "$report" | sed "s|$PWD/||" | tee newapi.txt
+            echo "reason=Upstream added calls that need Android 12 or later. Guard each one in android-11 (list in the run log)." >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+      - name: Unit tests (reported, not gating)
+        if: steps.sync.outputs.fresh == 'yes'
+        working-directory: android
+        run: ./gradlew --no-daemon :app:testDebugUnitTest || echo "::warning::Some unit tests failed; see the log."
+
+      - name: Build the APK
+        id: apk
+        if: steps.sync.outputs.fresh == 'yes'
+        working-directory: android
+        env:
+          KEYSTORE_B64: ${{ secrets.HEX_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.HEX_KEYSTORE_PASSWORD }}
+        run: |
+          key="$HOME/.config/hex-android-preview"; mkdir -p "$key"; chmod 700 "$key"
+          echo "$KEYSTORE_B64" | base64 -d > "$key/hex.jks"
+          printf 'storeFile=hex.jks\nstorePassword=%s\nkeyAlias=hex\nkeyPassword=%s\n' "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > "$key/keystore.properties"
+          channel="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$CHANNEL/latest.json"
+          ./gradlew --no-daemon :app:assemblePreview -PhexPreviewBuild=${{ steps.sync.outputs.build }} -PhexPreviewChannel="$channel"
+
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk=app/build/outputs/apk/preview/app-preview.apk
+          version=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts | head -1)
+          name="$version-preview.${{ steps.sync.outputs.build }}"
+          badging=$("$tools/aapt2" dump badging "$apk")
+          echo "$badging" | grep -q "name='ly.anoma.hex.preview' versionCode='${{ steps.sync.outputs.build }}' versionName='$name'" || { echo "$badging" | head -3; exit 1; }
+          echo "$badging" | grep -qx "minSdkVersion:'30'" || { echo "APK minSdk is not 30"; exit 1; }
+          expected=$(keytool -list -v -keystore "$key/hex.jks" -storepass "$KEYSTORE_PASSWORD" -alias hex | sed -n 's/.*SHA256: //p' | tr -d ':')
+          signer=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/.*SHA-256 digest: //p' | tr a-f A-F)
+          [ -n "$expected" ] && [ "$signer" = "$expected" ] || { echo "APK signer $signer is not the fork key $expected"; exit 1; }
+          rm -rf "$key"
+
+          mkdir -p "$RUNNER_TEMP/out"; out="$RUNNER_TEMP/out/HexAndroid11-$name.apk"
+          cp "$apk" "$out"
+          (cd "$RUNNER_TEMP/out" && sha256sum "$(basename "$out")" > "$(basename "$out").sha256")
+          echo "file=$out" >> "$GITHUB_OUTPUT"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "signer=$signer" >> "$GITHUB_OUTPUT"
+
+      - name: Publish
+        if: steps.sync.outputs.fresh == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ steps.sync.outputs.build }}
+          TAG: ${{ steps.sync.outputs.tag }}
+          UPSTREAM_SHA: ${{ steps.sync.outputs.upstream }}
+          FILE: ${{ steps.apk.outputs.file }}
+          NAME: ${{ steps.apk.outputs.name }}
+          VERSION: ${{ steps.apk.outputs.version }}
+          SIGNER: ${{ steps.apk.outputs.signer }}
+        run: |
+          git push origin HEAD:refs/heads/android-11
+          git tag "$TAG" && git push origin "refs/tags/$TAG"
+          sha=$(cut -d' ' -f1 "$FILE.sha256"); size=$(stat -c %s "$FILE"); asset=$(basename "$FILE")
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$asset"
+          printf 'Hex for Android 11, built from anomalyco/hex dev %s plus the android-11 patch.\n\nAPK SHA-256: `%s`  \nSigning certificate SHA-256: `%s`\n' \
+            "${UPSTREAM_SHA:0:12}" "$sha" "$SIGNER" > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" "$FILE" "$FILE.sha256" --title "Hex for Android 11 $NAME" --notes-file "$RUNNER_TEMP/notes.md"
+
+          python3 - "$RUNNER_TEMP/latest.json" <<PY
+          import json, sys, datetime
+          latest = {"versionCode": $BUILD, "versionName": "$NAME", "version": "$VERSION", "minSdk": 30,
+                    "published": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d"), "commit": "$(git rev-parse HEAD)",
+                    "apk": {"url": "$url", "size": $size, "sha256": "$sha"},
+                    "notes": ["Synced with Hex upstream ${UPSTREAM_SHA:0:12}"]}
+          open(sys.argv[1], "w").write(json.dumps(latest, indent=2) + "\n")
+          PY
+          git fetch origin "$CHANNEL" && git worktree add "$RUNNER_TEMP/channel" "origin/$CHANNEL"
+          cp "$RUNNER_TEMP/latest.json" "$RUNNER_TEMP/channel/latest.json"
+          cd "$RUNNER_TEMP/channel" && git add latest.json && git commit -m "Hex for Android 11 $NAME" && git push origin "HEAD:refs/heads/$CHANNEL"
+
+      - name: Report a failed run
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REASON: ${{ steps.sync.outputs.reason || steps.api.outputs.reason || 'The build or publish step failed.' }}
+        run: |
+          title="Android 11 build failed"
+          body="$REASON
+
+          Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number -q '.[0].number')
+          if [ -n "$number" ]; then gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"; fi
