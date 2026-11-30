@@ -14,9 +14,9 @@ General › Vocabulary   // vocabulary.settings; after Language
 │   Underdog Bark, Whisper, and Qwen3-ASR (QwenCleo too) show none
 ├── Selected model reads fewer terms than the list holds -> muted line under
 │   the sheet's description: "This model reads the first 38 of 52 terms"
-│   (dictation::vocabulary::terms_read: Parakeet's 128-term cap or the
-│   prompt's character budget, the same count transcription takes; scene
-│   vocabulary-budget)
+│   (dictation::vocabulary::terms_read: Parakeet's 128-term cap, Qwen3-ASR's
+│   24-term / 1,000-char vocabulary budget, or Whisper's prompt character
+│   budget, the same count transcription takes; scene vocabulary-budget)
 ├── Sheet description -> one line: "Names and words Hex should spell right.
 │   Phrases match only when said in full." (a term is matched whole; "Dax Rad"
 │   doesn't help "Dax" said alone, so a name also said alone gets its own row)
@@ -163,11 +163,18 @@ Words on screen (Labs › Words on screen, macOS)  // vocabulary.screen
 ├── Joins that dictation after the mode's terms and the shared list, inside
 │   the same 128-term/character budgets; a model with VocabularyUse::None gets
 │   nothing
-├── Parakeet reads them only with a boost other than Off; Whisper and
-│   Qwen3-ASR read them as a prompt
+├── Tokens also split on CJK↔Latin script transitions so English identifiers
+│   inside Chinese UI text are extracted cleanly
+├── Parakeet reads them only with a boost other than Off; Whisper reads them
+│   as a comma-separated context prompt; Qwen3-ASR reads up to 24 terms through
+│   its space-joined system `vocabulary` slot
 ├── A capture with terms for a model that reads them uses its whole-clip run
 │   rather than a live stream's text: a stream fixes its vocabulary when it
 │   starts, so the text arrives after release with a little more latency
+├── A long capture's pause chunks (Unified English, no live stream) decode
+│   with the terms the read found by the time each chunk sealed, and release
+│   keeps them only when every chunk heard exactly that capture's terms; a
+│   read that landed after a chunk sealed decodes the whole clip
 ├── Only that capture: meetings, the local API, and OpenCode rewriting never
 │   see the terms, and only the term count and read time are logged, at debug
 ├── One reader runs at a time; an intend with no pending capture reads nothing
@@ -195,7 +202,10 @@ Learn from corrections (Labs › Learn from corrections, macOS)  // vocabulary.l
 ├── It compares the final text with what it pasted and adds up to 5 name-like
 │   corrected words to Vocabulary: capitalized mid-sentence, all caps, mixed
 │   case, letters with digits, and short phrases of those. A word after a
-│   line break, colon, or sentence end is never name-like; neither is I'm
+│   line break, colon, or sentence end is never name-like; neither is I'm.
+│   Chinese and Japanese text is compared character by character (each Han,
+│   kana, and full-width punctuation mark is its own word), so a fix inside a
+│   sentence teaches only the corrected term, never the clause around it
 ├── Password fields, fields over 20,000 characters, text over 400 words,
 │   rewrites (more than 3 inserted words and over 60% changed), plain
 │   lowercase words, and terms already in Vocabulary are skipped
