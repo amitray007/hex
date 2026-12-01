@@ -488,6 +488,11 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: turn dictations in chosen modes into a short prompt for coding agents on this Mac: the goal, then constraints, done when, and open questions (macOS)",
     ),
     key(
+        "labs.skip_short_rewrites",
+        Kind::Bool,
+        "Labs: paste dictations shorter than a mode's word cutoff without the OpenCode rewrite; set the cutoff for each mode in Modes",
+    ),
+    key(
         "labs.cleanup_tagger",
         Kind::Bool,
         "Labs: remove ums, repeated words, false starts, and spoken self-corrections from English dictations with a small model on this Mac that only removes words; turning it on downloads the 26 MB model at the next dictation (macOS)",
@@ -669,6 +674,11 @@ pub(super) const KEYS: &[Key] = &[
         "labs.indicator_follows_mouse",
         Kind::Bool,
         "Labs: while a dictation records and processes, the recording indicator sits just below the mouse pointer, or above it near the screen's bottom, and stays inside the screen; Hidden still hides it, and turning it off restores the Top or Bottom position (macOS)",
+    ),
+    key(
+        "labs.liquid_glass_hud",
+        Kind::Bool,
+        "Labs: give the dictation HUD a subtle Liquid Glass surround, a center-out wake when recording starts, and a hover control that locks a held dictation hands-free and submits it once locked; processing stays stock (macOS)",
     ),
     key(
         "labs.skip_pauses",
@@ -872,6 +882,12 @@ pub(super) const KEYS: &[Key] = &[
         Kind::Bool,
         "Labs: the menu bar offers Start Dictation, or Stop Dictation while one records, which \
          does what the dictation shortcut and `hex dictation toggle` do (macOS)",
+    ),
+    key(
+        "labs.voice_remote",
+        Kind::Bool,
+        "Labs: short standalone spoken commands scroll and switch OpenCode sessions silently \
+         with a brief HUD echo instead of pasting (macOS, developer builds)",
     ),
     key(
         "labs.voice_prompt",

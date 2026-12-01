@@ -53,9 +53,10 @@ pub fn meeting_microphone_mute() -> bool {
 
 /// Labs › Speaker names: while a meeting records a call in an app Hex can
 /// read (Slack huddles), a reader saves who the app shows speaking, and the
-/// transcript's remote lines take those names (macOS; read where a
-/// recording would start its speaker reader and at each of the reader's
-/// looks, so nothing is read through Accessibility with the lab off, and
+/// transcript's remote lines take those names (macOS and Windows; read
+/// where a recording would start its speaker reader and at each of the
+/// reader's looks, so nothing is read through Accessibility or UI
+/// Automation with the lab off, and
 /// each time a transcript is named, in the call and after it).
 pub fn meeting_speaker_names() -> bool {
     feature_on(Feature::MeetingSpeakerNames)
@@ -243,6 +244,13 @@ pub fn prompt_rewrite() -> bool {
     feature_on(Feature::PromptRewrite)
 }
 
+/// Labs › Paste short dictations fast: a dictation under its
+/// mode's word cutoff pastes without the OpenCode rewrite (read as each
+/// dictation's processing starts).
+pub fn skip_short_rewrites() -> bool {
+    feature_on(Feature::SkipShortRewrites)
+}
+
 /// Labs › Clean up what I say: Hex's cleanup tagger takes ums, repeats, false
 /// starts, and spoken corrections out of each English dictation on this Mac
 /// (macOS; read as each capture starts, which fetches and loads the model,
@@ -397,6 +405,23 @@ pub fn hud_bottom_gap() -> f64 {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn indicator_follows_mouse() -> bool {
     feature_on(Feature::IndicatorFollowsMouse)
+}
+
+/// Labs › Liquid Glass HUD: Subtle Liquid Glass surround, Liquid Coalesce
+/// center-out wake on recording start, and hover Lock -> Submit on the
+/// dictation HUD (macOS; read at the listener, pointer sync, and compositor).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn liquid_glass_hud() -> bool {
+    feature_on(Feature::LiquidGlassHud)
+}
+
+/// Labs › Voice remote: short standalone spoken commands scroll the
+/// OpenCode or frontmost window and switch OpenCode sessions silently, with
+/// a brief HUD echo and no paste (macOS developer builds; read only when a
+/// shortcut capture starts or finishes, so nothing runs while the lab is off).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn voice_remote() -> bool {
+    feature_on(Feature::VoiceRemote)
 }
 
 /// Dictation's microphone opens through Apple's voice processing, so Control

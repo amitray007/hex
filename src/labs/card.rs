@@ -85,6 +85,7 @@ impl Feature {
             Self::StopPhrase => "Stop phrase",
             Self::HoldThroughKeys => "Hold through other keys",
             Self::ModesEditor => "Modes editor",
+            Self::SkipShortRewrites => "Paste short dictations fast",
             Self::DropTranscribe => "Transcribe dropped audio",
             Self::PasteLastPicker => "Paste Last picker",
             Self::VocabularyFiles => "Vocabulary files",
@@ -111,6 +112,8 @@ impl Feature {
             Self::ScreenshotAutoClose => "Auto-close screenshot cards",
             Self::HideMeetingMenuBarTimer => "Hide meeting timer in menu bar",
             Self::DictationMenu => "Dictate from menu bar",
+            Self::LiquidGlassHud => "Liquid Glass HUD",
+            Self::VoiceRemote => "Voice remote",
         }
     }
 
@@ -343,6 +346,9 @@ impl Feature {
             Self::ModesEditor => {
                 "Edit each mode's apps, corrections and OpenCode rewrite in a Modes pane"
             }
+            Self::SkipShortRewrites => {
+                "Short dictations paste without the OpenCode rewrite, under a word count you set per mode"
+            }
             Self::DropTranscribe => {
                 "Drop a WAV, MP3, AAC, M4A, MP4, MOV, AIFF, CAF, FLAC, OGG, Opus, WebM, or MKV file on the Hex window to save its transcript as a text file next to it"
             }
@@ -418,6 +424,12 @@ impl Feature {
             }
             Self::DictationMenu => {
                 "Add Start Dictation to the menu bar, for when the shortcut doesn't reach Hex"
+            }
+            Self::LiquidGlassHud => {
+                "Give the dictation HUD a subtle Liquid Glass capsule, a center-out wake, and a hover button to lock or finish"
+            }
+            Self::VoiceRemote => {
+                "Scroll windows and switch OpenCode sessions silently by voice, with a brief HUD echo and no spoken reply"
             }
         }
     }

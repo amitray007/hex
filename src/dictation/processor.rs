@@ -14,6 +14,7 @@ use crate::dictation::vocabulary::VocabularyEntry;
 
 mod generation;
 mod processed;
+mod short_rewrite;
 mod voice_prompt;
 
 pub use self::processed::{Processed, ProcessingObservation};
@@ -71,6 +72,9 @@ struct DictationLabs {
     /// Labs › Dictation style's choice while on; None leaves the text as
     /// the corrections and rewrite wrote it.
     dictation_style: Option<DictationStyle>,
+    /// Labs › Paste short dictations fast: a mode's word cutoff
+    /// applies.
+    skip_short_rewrites: bool,
 }
 
 impl DictationLabs {
@@ -83,6 +87,7 @@ impl DictationLabs {
             cleanup_tagger: crate::labs::cleanup_tagger(),
             cleanup_tagger_v2: crate::labs::cleanup_tagger_v2(),
             dictation_style: crate::labs::dictation_style(),
+            skip_short_rewrites: crate::labs::skip_short_rewrites(),
         }
     }
 }
@@ -107,6 +112,9 @@ pub struct Profile {
     /// Restructure this mode's dictations into a prompt for a coding agent
     /// on this Mac (Labs › Rewrite as a prompt, macOS).
     prompt_rewrite: bool,
+    /// Dictations under this many words skip the rewrite while Labs › Paste
+    /// short dictations fast is on; 0 never skips.
+    skip_under_words: u32,
 }
 
 impl Profile {
@@ -123,6 +131,7 @@ impl Profile {
             speech: None,
             neutral_voice: false,
             prompt_rewrite: false,
+            skip_under_words: 0,
         }
     }
 
@@ -251,6 +260,7 @@ impl Profile {
                 profile = profile.variant(variant);
             }
         }
+        profile.skip_under_words = settings.skip_under_words;
         profile.deadline(Duration::from_secs(settings.deadline_seconds.max(1)))
     }
 }
@@ -669,7 +679,24 @@ impl Profiles {
                 "dictation post-processing skipped: the OpenCode rewrite is off for this mode"
             );
         }
-        if !profile.ai_enabled || numbers_only {
+        // Labs › Paste short dictations fast: under the mode's cutoff a
+        // dictation's corrected text pastes now, as a mode without a rewrite.
+        // Typed text always reaches the rewrite.
+        let short = profile.ai_enabled
+            && !numbers_only
+            && short_rewrite::chosen(
+                labs.skip_short_rewrites,
+                profile.skip_under_words,
+                &corrected,
+                source,
+            );
+        if short {
+            tracing::info!(
+                profile = profile.name,
+                "dictation post-processing skipped: shorter than the mode's cutoff"
+            );
+        }
+        if !profile.ai_enabled || numbers_only || short {
             // A mode with no OpenCode rewrite leaves the corrections alone
             // for one on-device pass; a mode that rewrites keeps its model.
             let (text, observation) = if profile.ai_enabled || source != Source::Dictation {
@@ -1981,6 +2008,7 @@ mod tests {
             cleanup_tagger: false,
             cleanup_tagger_v2: false,
             dictation_style: None,
+            skip_short_rewrites: false,
         };
         let speech = "um first new line done comma thanks";
         let dictated = prepare_transcript(speech, "en", Source::Dictation, labs);
@@ -2449,6 +2477,58 @@ mod tests {
         assert!(processed.observation.is_none());
     }
 
+    /// Labs › Paste short dictations fast: under the mode's cutoff
+    /// the corrected text pastes with no OpenCode request (#3206).
+    #[test]
+    fn a_dictation_under_the_cutoff_skips_the_rewrite() {
+        let mode = crate::app_settings::DictationMode {
+            name: "Terminal".into(),
+            post_processing: PostProcessingSettings {
+                enabled: true,
+                skip_under_words: 10,
+                ..PostProcessingSettings::default()
+            },
+            ..Default::default()
+        };
+        let profiles = Profiles::new(Profile::from_mode(&mode));
+        let labs = DictationLabs {
+            skip_short_rewrites: true,
+            ..DictationLabs::default()
+        };
+        let processed = profiles.process_cancellable_inner(
+            "Sounds good, ship it.",
+            "en",
+            &context("Zed", None),
+            &AtomicBool::new(false),
+            Source::Dictation,
+            None,
+            false,
+            labs,
+        );
+        assert_eq!(processed.text, "Sounds good, ship it.");
+        assert!(processed.observation.is_none(), "no rewrite ran");
+
+        // Typed text under the cutoff still asks for the rewrite (cancelled
+        // here, so no request leaves): Labs › Transform typed text exists to
+        // rewrite a selection.
+        let typed = profiles.process_cancellable_inner(
+            "Sounds good, ship it.",
+            "en",
+            &context("Zed", None),
+            &AtomicBool::new(true),
+            Source::TypedText,
+            None,
+            false,
+            labs,
+        );
+        assert!(
+            typed
+                .observation
+                .is_some_and(|seen| seen.fallback.is_some()),
+            "typed text reached the rewrite"
+        );
+    }
+
     #[test]
     fn only_model_unavailability_is_retried() {
         assert!(retryable_generation_error(
@@ -2497,8 +2577,8 @@ mod tests {
     #[test]
     fn a_chosen_model_not_found_at_startup_is_retried_once() {
         let chosen = Model {
-            provider: "console-anthropic".into(),
-            id: "claude-fable-5-2".into(),
+            provider: "example".into(),
+            id: "rewrite-model".into(),
             variant: None,
         };
         let mut posts = 0;
@@ -2512,7 +2592,7 @@ mod tests {
                 posts += 1;
                 Ok(if posts == 1 {
                     Response::Error {
-                        message: "Model not found: console-anthropic/claude-fable-5-2".into(),
+                        message: "Model not found: example/rewrite-model".into(),
                     }
                 } else {
                     Response::Success {

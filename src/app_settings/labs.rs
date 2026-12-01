@@ -157,6 +157,9 @@ pub struct LabsSettings {
     /// for a coding agent on this Mac instead of the OpenCode rewrite and the
     /// cleanup (macOS).
     pub prompt_rewrite: bool,
+    /// A dictation shorter than its mode's word cutoff pastes without the
+    /// OpenCode rewrite (Labs › Paste short dictations fast).
+    pub skip_short_rewrites: bool,
     /// Ums, repeated words, false starts, and spoken corrections leave an
     /// English dictation: Hex's own tagger proposes the words to remove, on
     /// this Mac's CPU, and a guard admits them. It only removes words (macOS,
@@ -253,10 +256,19 @@ pub struct LabsSettings {
     /// and inside its visible frame, instead of at the Top or Bottom position;
     /// Hidden still hides it (macOS, Labs › Indicator follows mouse).
     pub indicator_follows_mouse: bool,
+    /// The dictation HUD draws a subtle smoked Liquid Glass capsule, wakes
+    /// from the middle out as a dictation starts, and reveals a hover Lock
+    /// button while holding to talk that becomes Submit once hands-free;
+    /// processing stays stock (macOS, Labs › Liquid Glass HUD).
+    pub liquid_glass_hud: bool,
     /// Dictation's microphone opens through Apple's voice processing, so
     /// Control Center's Mic Mode can offer Voice Isolation (macOS, Labs ›
     /// Voice isolation).
     pub voice_isolation: bool,
+    /// Short standalone spoken commands scroll and switch OpenCode sessions
+    /// silently with a brief HUD echo instead of pasting (macOS developer
+    /// builds, Labs › Voice remote).
+    pub voice_remote: bool,
     /// The meeting capsules float on a running XWayland on Wayland desktops without layer-shell, such as GNOME (Linux, issue 1274).
     pub gnome_meeting_capsules: bool,
     /// Annotate's capsule and ink float on a running XWayland on Wayland desktops without layer-shell, such as GNOME (Linux).
@@ -573,6 +585,7 @@ impl Default for LabsSettings {
             clean_up_with_apple_intelligence: false,
             neutral_voice: false,
             prompt_rewrite: false,
+            skip_short_rewrites: false,
             cleanup_tagger: false,
             cleanup_tagger_v2: false,
             second_dictation_shortcut: false,
@@ -611,7 +624,9 @@ impl Default for LabsSettings {
             hud_height: false,
             hud_bottom_gap: HUD_BOTTOM_GAP_DEFAULT,
             indicator_follows_mouse: false,
+            liquid_glass_hud: false,
             voice_isolation: false,
+            voice_remote: false,
             annotate_replay: false,
             opencode_in_wsl: false,
             yolo_mode: false,
