@@ -47,6 +47,7 @@ use rune::{
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant};
 
 use super::controls::{CAPSULE, Paint, PushSize, status_dot};
+use super::glass;
 use crate::app_settings::{MeetingIndicatorCorner, MeetingPolicy, MeetingProviderChoice};
 use crate::calendar::CalendarMeeting;
 use crate::desktop::i18n::{tr, tr_fill};
@@ -64,6 +65,7 @@ mod offer_surface;
 mod panel;
 mod placement;
 mod presence;
+mod radar;
 mod screen;
 mod stage;
 mod state;
@@ -217,7 +219,7 @@ enum LiveCopy {
 struct Live {
     /// A swipe within a wide action row is not a click, even on release inside it.
     row_swiped: bool,
-    entries: Vec<TranscriptEntry>,
+    entries: Arc<[TranscriptEntry]>,
     copied: Option<(LiveCopy, Instant)>,
 }
 
@@ -236,6 +238,7 @@ struct Capsule {
     /// The whole surface arriving and leaving, and its lines changing.
     surface: presence::Surface,
     live: Live,
+    radar: radar::CardState,
     waveform: Option<Box<waveform::Listening>>,
     commands: SyncSender<ControllerCommand>,
     hide: Option<Arc<dyn Fn() + Send + Sync>>,
@@ -298,7 +301,11 @@ type DisplaysFn = fn(f32) -> Option<screen::Displays>;
 
 impl Capsule {
     fn send(&self, command: ControllerCommand) -> bool {
-        self.commands.try_send(command).is_ok()
+        let sent = self.commands.try_send(command).is_ok();
+        if sent {
+            crate::meeting::watcher::wake();
+        }
+        sent
     }
 
     fn is_shown(&self) -> bool {
@@ -629,23 +636,46 @@ impl Pill {
         let pill = self.clone();
         std::thread::spawn(move || {
             let mut reader = meeting::TranscriptReader::default();
+            let mut radar_session = meeting::radar::RadarSession::new();
             while pill.records(&id) {
                 std::thread::sleep(Duration::from_secs(1));
                 if pill.reconcile().as_ref() != Some(&id) {
                     continue;
                 }
-                let entries = match reader.read(&id) {
-                    Ok(entries) => entries,
+                let (entries, changed) = match reader.read_shared(&id) {
+                    Ok(read) => read,
                     Err(error) => {
                         tracing::debug!(%error, "could not read the in-call transcript");
                         continue;
                     }
                 };
+                let radar_update = radar_session.observe(&id, &entries, changed);
+                if !changed && radar_update.is_none() {
+                    continue;
+                }
                 let id = id.clone();
-                pill.handle.update(move |capsule, _| {
+                pill.handle.update(move |capsule, tx| {
                     if matches!(&capsule.state, State::Recording { recording: Recording { id: shown, .. }, .. } if *shown == id)
                     {
-                        capsule.live.entries = entries;
+                        if changed {
+                            capsule.live.entries = entries;
+                        }
+                        match radar_update {
+                            Some(meeting::radar::RadarUpdate::Triggered(alert)) => {
+                                capsule.radar.show(alert);
+                                capsule.stir(tx);
+                            }
+                            Some(meeting::radar::RadarUpdate::PreviewUpdated {
+                                term,
+                                speaker,
+                                context,
+                            }) => {
+                                if capsule.radar.update_preview(&term, speaker, context) {
+                                    capsule.stir(tx);
+                                }
+                            }
+                            None => {}
+                        }
                         // The call's first words make the open panel's foot taller.
                         #[cfg(target_os = "windows")]
                         capsule.fit_recording_window();
@@ -686,7 +716,10 @@ impl MeetingCapsules {
             .options(rune::OverlayOptions {
                 exclude_from_capture: true,
                 ..Default::default()
-            });
+            })
+            // Hidden meeting capsules hold no GPU surface, swapchain, or HWND
+            // at rest (same as every other Hex overlay).
+            .release_gpu_when_hidden();
             let spec = if recording {
                 spec.compositor(waveform::Ink::default())
             } else {
@@ -700,6 +733,7 @@ impl MeetingCapsules {
                     stage: Default::default(),
                     surface: Default::default(),
                     live: Live::default(),
+                    radar: Default::default(),
                     waveform: None,
                     commands: commands.clone(),
                     hide: None,
@@ -1131,6 +1165,7 @@ fn poll(capsule: &mut Capsule, now: f64, tx: &mut Tx) -> bool {
     capsule.dock();
     let mut changed = staged;
     changed |= waveform::poll(capsule, now, tx);
+    changed |= radar::poll(capsule, tx);
     // Windows: once the surface has landed, a window kept large for a
     // closing panel can shrink to the pill it now draws. The waveform may
     // still be moving, so this reads the surface alone.
@@ -1171,10 +1206,10 @@ fn view_body(capsule: &Capsule, cx: &mut Cx<Capsule>) -> El {
         capsule.drawn(),
         Some(State::Recording { .. } | State::Finalizing { .. } | State::Ready { .. })
     ) || cx.system_dark();
-    let p = Paint::new(dark, cx.env().scale);
+    let p = glass::paint(dark, cx.env().scale);
     if let Some(el) = offer_surface::transition(
         capsule,
-        Paint::new(cx.system_dark(), cx.env().scale),
+        glass::paint(cx.system_dark(), cx.env().scale),
         Paint::new(true, cx.env().scale),
     ) {
         return el;
@@ -1391,7 +1426,7 @@ fn pill_body(p: Paint, dot: El, title: &str, subtitle: &str) -> El {
     let c = &p.k.c;
     // A status named by its title, announced when the capsule's title
     // changes; the subtitle stays readable inside it.
-    row()
+    let body = row()
         .key("pill")
         .role("status")
         .label(title)
@@ -1400,31 +1435,32 @@ fn pill_body(p: Paint, dot: El, title: &str, subtitle: &str) -> El {
         .pl(CAPSULE.text_rail())
         .pr(ACTIONS_INSET)
         .center_y()
-        .radius(panel_radius(p))
-        .fill(c.bg_base)
-        .border(p.hair, c.border_base)
-        .child(dot)
-        .child(
-            col()
-                .key("lines")
-                .grow(1.0)
-                .min_w(0.0)
-                .child(
-                    text(title.to_owned())
-                        .key("title")
-                        .truncate()
-                        .font(p.k.ty.ui_medium)
-                        .color(p.text())
-                        .a11y_hidden(),
-                )
-                .children((!subtitle.is_empty()).then(|| {
-                    text(subtitle.to_owned())
-                        .key("subtitle")
-                        .truncate()
-                        .font(p.k.ty.small)
-                        .color(p.faint())
-                })),
-        )
+        .radius(panel_radius(p));
+    glass::dress(body, glass::Lift::Pill, |body| {
+        body.fill(c.bg_base).border(p.hair, c.border_base)
+    })
+    .child(dot)
+    .child(
+        col()
+            .key("lines")
+            .grow(1.0)
+            .min_w(0.0)
+            .child(
+                text(title.to_owned())
+                    .key("title")
+                    .truncate()
+                    .font(p.k.ty.ui_medium)
+                    .color(p.text())
+                    .a11y_hidden(),
+            )
+            .children((!subtitle.is_empty()).then(|| {
+                text(subtitle.to_owned())
+                    .key("subtitle")
+                    .truncate()
+                    .font(p.k.ty.small)
+                    .color(p.faint())
+            })),
+    )
 }
 
 #[cfg(test)]
@@ -1524,6 +1560,7 @@ mod tests {
             stage: Default::default(),
             surface: presence::Surface::shown(),
             live: Live::default(),
+            radar: Default::default(),
             waveform: None,
             commands,
             hide: None,
@@ -1895,7 +1932,7 @@ mod tests {
         })
     }
 
-    fn call() -> Vec<TranscriptEntry> {
+    fn call() -> Arc<[TranscriptEntry]> {
         let entry = |source, start_ms, text: &str| TranscriptEntry {
             source,
             start_ms,
@@ -1903,7 +1940,7 @@ mod tests {
             text: text.into(),
             speaker: None,
         };
-        vec![
+        Arc::from([
             entry(
                 meeting::MeetingSource::System,
                 0,
@@ -1915,7 +1952,7 @@ mod tests {
                 "Two thirty works.",
             ),
             entry(meeting::MeetingSource::System, 6_000, "Then let's ship it."),
-        ]
+        ])
     }
 
     #[test]

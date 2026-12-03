@@ -16,7 +16,7 @@ use regex::Regex;
 
 use super::decode::{
     Action, Case, Decode, Span, Tag, collapse_bridged_stutters, guard_corrections,
-    guard_paired_fillers, guard_restarts,
+    guard_corrections_v22, guard_paired_fillers, guard_restarts, guard_restarts_v22,
 };
 use super::itn::{self, Kind, format_with_punctuation, norm};
 use super::punct::WordPunctMeta;
@@ -131,6 +131,7 @@ fn span_at(
     start: usize,
     kind: Kind,
     out: &mut Vec<String>,
+    v22: bool,
 ) -> Option<(String, usize)> {
     let count = words.len();
     let live = |index: usize| index < count && !actions[index].is_delete();
@@ -244,10 +245,50 @@ fn span_at(
         let all_digit_span = words[start..end]
             .iter()
             .all(|word| itn::is_digit_word(&norm(word)));
+        let v22_compound_split = v22 && {
+            let following2 = if following == "and"
+                && live(end + 1)
+                && spans[end + 1] == Span::Outside
+                && open_end(end + 1)
+            {
+                norm(words[end + 1])
+            } else {
+                String::new()
+            };
+            let previous2 = if prev_open
+                && previous == "and"
+                && out.len() >= 2
+                && !ENDS_IN_PUNCTUATION.is_match(&out[out.len() - 2])
+            {
+                norm(&out[out.len() - 2])
+            } else {
+                String::new()
+            };
+            let is_compound_tail =
+                |word: &str| itn::is_ones(word) || itn::is_tens(word) || itn::is_ordinal(word);
+            let is_scale_or_hundred =
+                |word: &str| matches!(word, "hundred" | "thousand" | "million" | "billion");
+            (prev_open
+                && (itn::is_ones(&previous)
+                    || itn::is_tens(&previous)
+                    || is_scale_or_hundred(&previous)
+                    || previous == "point"))
+                || (previous == "and"
+                    && is_scale_or_hundred(&previous2)
+                    && is_compound_tail(&first))
+                || (itn::is_ordinal_ones(&first)
+                    && (itn::is_tens(&previous)
+                        || matches!(previous.as_str(), "hundred" | "thousand" | "million")))
+                || (is_scale_or_hundred(&last)
+                    && following == "and"
+                    && is_compound_tail(&following2))
+                || (itn::is_tens(&last) && itn::is_ordinal_ones(&following))
+        };
         let splits_compound = matches!(kind, Kind::Number | Kind::Unit)
-            && ((itn::is_digit_word(&first)
-                && (itn::is_tens(&previous)
-                    || matches!(previous.as_str(), "hundred" | "thousand" | "million")))
+            && (v22_compound_split
+                || (itn::is_digit_word(&first)
+                    && (itn::is_tens(&previous)
+                        || matches!(previous.as_str(), "hundred" | "thousand" | "million")))
                 || (matches!(
                     first.as_str(),
                     "hundred" | "thousand" | "million" | "billion" | "point"
@@ -271,6 +312,10 @@ fn span_at(
 /// What happens to each word once openers are kept (unless the decode
 /// deletes them) and every correction carries its cue.
 fn guarded(words: &[&str], tags: &[Tag], decode: &Decode) -> Vec<Action> {
+    guarded_inner(words, tags, decode, false)
+}
+
+fn guarded_inner(words: &[&str], tags: &[Tag], decode: &Decode, v22: bool) -> Vec<Action> {
     let mut actions: Vec<Action> = tags
         .iter()
         .map(|tag| match tag.action {
@@ -278,8 +323,13 @@ fn guarded(words: &[&str], tags: &[Tag], decode: &Decode) -> Vec<Action> {
             action => action,
         })
         .collect();
-    guard_corrections(words, &mut actions);
-    guard_restarts(words, &mut actions);
+    if v22 {
+        guard_corrections_v22(words, &mut actions);
+        guard_restarts_v22(words, &mut actions);
+    } else {
+        guard_corrections(words, &mut actions);
+        guard_restarts(words, &mut actions);
+    }
     guard_paired_fillers(words, &mut actions);
     collapse_bridged_stutters(words, &mut actions);
     actions
@@ -333,7 +383,7 @@ fn collapse_immediate_function_stutters(words: &[&str], tags: &[Tag], actions: &
 }
 
 fn guarded_v22(words: &[&str], tags: &[Tag], decode: &Decode) -> Vec<Action> {
-    let mut actions = guarded(words, tags, decode);
+    let mut actions = guarded_inner(words, tags, decode, true);
     super::seams::guard_all(words, tags, &mut actions);
     collapse_immediate_function_stutters(words, tags, &mut actions);
     actions
@@ -440,7 +490,7 @@ fn render_inner(
         let span = spans[index]
             .kind()
             .filter(|_| decode.use_itn)
-            .and_then(|kind| span_at(words, &actions, &spans, index, kind, &mut out));
+            .and_then(|kind| span_at(words, &actions, &spans, index, kind, &mut out, v22));
         out_meta.truncate(out.len());
         if let Some((mut piece, taken)) = span {
             if sentence_start && after_gap {
@@ -972,5 +1022,24 @@ mod tests {
         for untouched in ["Don't, don't!", "Can't, can't!", "Don't, don't do that."] {
             assert_eq!(keep_all(untouched).0, untouched, "{untouched}");
         }
+    }
+
+    #[test]
+    fn runon_punctuation_rescue_promotes_missing_period_before_inverted_questions() {
+        let decode = Decode::default();
+        let words: Vec<&str> = "we checked the open bugs or issues Is anyone watching the queue"
+            .split_whitespace()
+            .collect();
+        let mut tags = vec![Tag::KEEP; words.len()];
+        tags[6].punct = Punct::Comma;
+        tags[6].comma_prob_bps = 5_000;
+        tags[6].terminal_prob_bps = 4_500;
+        let last = words.len() - 1;
+        tags[last].punct = Punct::Question;
+        tags[last].punct_prob_bps = 8_500;
+        assert_eq!(
+            render_v22(&words, &tags, &decode),
+            "we checked the open bugs or issues. Is anyone watching the queue?"
+        );
     }
 }

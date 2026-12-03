@@ -441,6 +441,7 @@ pub(super) fn validate_hotkey(
         target,
         ShortcutTarget::PasteLast
             | ShortcutTarget::ModelSwitch
+            | ShortcutTarget::Meeting
             | ShortcutTarget::Cancel
             | ShortcutTarget::Screenshot
             | ShortcutTarget::ScreenshotRecord
@@ -632,6 +633,9 @@ impl MacHost {
             MeetingRequest::SetMicrophoneMuted(muted) => self
                 .runtime()?
                 .meeting(crate::meeting::MeetingRequest::SetMicrophoneMuted(muted)),
+            MeetingRequest::SetPlaybackMuted(muted) => self
+                .runtime()?
+                .meeting(crate::meeting::MeetingRequest::SetPlaybackMuted(muted)),
             MeetingRequest::Summarize(id) => self
                 .runtime()?
                 .meeting(crate::meeting::MeetingRequest::Summarize(id)),
