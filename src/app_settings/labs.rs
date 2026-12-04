@@ -130,6 +130,10 @@ pub struct LabsSettings {
     /// default.
     #[serde(deserialize_with = "deserialize_keep_microphone_open_seconds")]
     pub keep_microphone_open_seconds: u32,
+    /// Keep a Bluetooth dictation microphone open between dictations on macOS
+    /// instead of closing it on media playback or after the 20 s burst window;
+    /// headset audio stays in call quality while the microphone is open.
+    pub keep_bluetooth_mic_warm: bool,
     /// A pasted dictation stays on the clipboard, not the previous one (macOS and Windows, issue 200).
     pub keep_on_clipboard: bool,
     /// A dictation is put on the clipboard and never pasted (macOS and Windows, issue 629).
@@ -245,6 +249,9 @@ pub struct LabsSettings {
     /// button while holding to talk that becomes Submit once hands-free;
     /// processing stays stock (macOS, Labs › Liquid Glass HUD).
     pub liquid_glass_hud: bool,
+    /// The dictation HUD draws Hex's classic slim red recording bar and
+    /// processing orb instead of Dot scope (Labs › Classic indicator).
+    pub classic_indicator: bool,
     /// Dictation's microphone opens through Apple's voice processing, so
     /// Control Center's Mic Mode can offer Voice Isolation (macOS, Labs ›
     /// Voice isolation).
@@ -278,6 +285,11 @@ pub struct LabsSettings {
     /// meeting records; the recording icon and the timer inside the menu stay
     /// (macOS; Labs › Hide meeting timer in menu bar).
     pub hide_meeting_menu_bar_timer: bool,
+    /// While a meeting records a call in the installed Google Meet app, Hex
+    /// reads who the app's window shows speaking, as Speaker names does for
+    /// Slack, and names remote speakers (Windows; Labs › Google Meet
+    /// speaker names).
+    pub meet_app_speaker_names: bool,
     /// The meeting recording indicator stays on the display it was dragged
     /// to, instead of only the primary display (macOS and Windows).
     pub meeting_indicator_display: bool,
@@ -348,6 +360,10 @@ pub struct LabsSettings {
     /// few seconds, as macOS's own thumbnail does (macOS; Labs › Auto-close
     /// screenshot cards).
     pub screenshot_auto_close: bool,
+    /// With Screenshots on, the screenshot and record shortcuts open one picker
+    /// with a capture bar, a finer crosshair, Shift to annotate, and a Trash
+    /// target while dragging a card (macOS; Labs › Unified capture).
+    pub unified_capture: bool,
     /// The local API's `process=global` returns transcripts after Global
     /// mode's output processing.
     pub api_processing: bool,
@@ -559,6 +575,7 @@ impl Default for LabsSettings {
             unload_idle_minutes: 15,
             keep_microphone_open: false,
             keep_microphone_open_seconds: Self::DEFAULT_KEEP_MICROPHONE_OPEN_SECONDS,
+            keep_bluetooth_mic_warm: false,
             keep_on_clipboard: false,
             copy_only: false,
             return_to_app: false,
@@ -605,6 +622,7 @@ impl Default for LabsSettings {
             hud_bottom_gap: HUD_BOTTOM_GAP_DEFAULT,
             indicator_follows_mouse: false,
             liquid_glass_hud: false,
+            classic_indicator: false,
             voice_isolation: false,
             voice_remote: false,
             annotate_replay: false,
@@ -622,6 +640,7 @@ impl Default for LabsSettings {
             annotate_repeat_send: false,
             annotate_arrow_suggestions: false,
             screenshot_auto_close: false,
+            unified_capture: false,
             api_processing: false,
             api_timestamps: false,
             speakers_only: false,
@@ -652,6 +671,7 @@ impl Default for LabsSettings {
             stop_any_call_recording: false,
             meeting_microphone_mute: false,
             hide_meeting_menu_bar_timer: false,
+            meet_app_speaker_names: false,
             meeting_indicator_display: false,
             meeting_audio_source: false,
             meeting_audio_source_choice: crate::meeting::audio_source::SourceChoice::All,

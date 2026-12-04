@@ -683,6 +683,7 @@ fn rows(ui: &Ui) -> Vec<Row> {
         }
     }
     rows.push(row(Feature::Appearance, Some(&PANEL)));
+    rows.push(row(Feature::ClassicIndicator, Some(&WAVE)));
     if caps.meetings {
         rows.push(row(Feature::MeetingShortcut, Some(&KEYBOARD)));
         rows.push(row(Feature::MeetingAudioSource, None));
@@ -702,6 +703,10 @@ fn rows(ui: &Ui) -> Vec<Row> {
             rows.push(row(Feature::CalendarMenu, Some(&CLOCK)));
             // macOS's Meetings settings draw the Calendars row's bulk button.
             rows.push(row(Feature::CalendarSelectAll, Some(&CALENDAR)));
+        }
+        // Windows' UI Automation reader finds the Google Meet app's window.
+        if caps.os == super::platform::Os::Windows && caps.meeting_speaker_names {
+            rows.push(row(Feature::MeetAppSpeakerNames, None));
         }
         // macOS and Windows place a capsule on a native display; a native
         // Wayland capsule has no display to measure at all.
@@ -793,6 +798,9 @@ fn rows(ui: &Ui) -> Vec<Row> {
             // The screenshot cards' own poll closes a card left alone.
             #[cfg(hex_capture)]
             rows.push(row(Feature::ScreenshotAutoClose, Some(&CAMERA)));
+            // One capture bar in the picker, Shift to annotate, and a Trash target for cards.
+            #[cfg(hex_capture)]
+            rows.push(row(Feature::UnifiedCapture, Some(&CAMERA)));
             // macOS 27's SCClipBufferingOutput keeps a rolling 15 s display ring in replayd.
             #[cfg(hex_capture)]
             if Feature::AnnotateReplay.on_this_os() {
@@ -932,8 +940,10 @@ fn rows(ui: &Ui) -> Vec<Row> {
     rows.push(row(Feature::SpeakersOnly, None));
     rows.push(row(Feature::KeepMicrophoneOpen, Some(&TIMER)));
     // macOS opens dictation's microphone through Apple's voice processing, so
-    // Control Center's Mic Mode can offer Voice Isolation.
+    // Control Center's Mic Mode can offer Voice Isolation, and can keep a
+    // Bluetooth dictation microphone warm across dictations.
     if caps.os == super::platform::Os::Macos {
+        rows.push(row(Feature::KeepBluetoothMicWarm, Some(&MIC)));
         rows.push(row(Feature::VoiceIsolation, Some(&MIC)));
     }
     let ultra_locked = Feature::ParakeetUltra.managed().is_none()
@@ -1155,6 +1165,10 @@ fn row_key(lab: Lab) -> &'static str {
         Feature::VoiceRemote => "lab-voice-remote",
         Feature::MeetingRadar => "lab-meeting-radar",
         Feature::MeetingShortcut => "lab-meeting-shortcut",
+        Feature::UnifiedCapture => "lab-unified-capture",
+        Feature::ClassicIndicator => "lab-classic-indicator",
+        Feature::MeetAppSpeakerNames => "lab-meet-app-speaker-names",
+        Feature::KeepBluetoothMicWarm => "lab-keep-bluetooth-mic-warm",
     }
 }
 

@@ -245,7 +245,7 @@ pub(super) const KEYS: &[Key] = &[
     optional(
         "screenshots.folder",
         Kind::Path,
-        "Labs: folder screenshots are saved to; none uses the Desktop (macOS)",
+        "Labs: folder screenshots are saved to; none uses ~/Pictures/Hex (macOS)",
     ),
     key(
         "screenshots.scale_to_1x",
@@ -441,6 +441,11 @@ pub(super) const KEYS: &[Key] = &[
         "labs.keep_microphone_open_seconds",
         Kind::NumberChoice(&["30", "60", "180", "300", "1800"]),
         "Seconds the microphone stays open after a dictation with Labs › Keep mic open after dictating on: 30 s, 1, 3, 5, or 30 minutes",
+    ),
+    key(
+        "labs.keep_bluetooth_mic_warm",
+        Kind::Bool,
+        "Labs: keep a Bluetooth headset's microphone open between dictations so recording starts right away without Bluetooth profile switching; headset audio quality stays active while open (macOS)",
     ),
     key(
         "labs.keep_on_clipboard",
@@ -671,6 +676,11 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: give the dictation HUD and Hex's other floating panels one smoked Liquid Glass shell with a hairline edge, show the HUD at once when recording starts, and add a hover control that locks a held dictation hands-free and submits it once locked; processing stays stock (macOS)",
     ),
     key(
+        "labs.classic_indicator",
+        Kind::Bool,
+        "Labs: draw the dictation indicator as Hex's classic slim red recording bar, morphing into a small blue or violet orb while transcribing and processing; off, Dot scope draws as usual",
+    ),
+    key(
         "labs.skip_pauses",
         Kind::Bool,
         "Labs: a dictation transcribed as a whole clip hears only the start and end of each long pause, so slow computers paste sooner (Linux and Windows)",
@@ -726,6 +736,11 @@ pub(super) const KEYS: &[Key] = &[
         "Labs: with Screenshots on, a shot's or recording's card in the corner closes by itself after resting five seconds with the pointer off it and not open in the editor; Restore Last Capture brings it back, and off, cards stay until closed (macOS)",
     ),
     key(
+        "labs.unified_capture",
+        Kind::Bool,
+        "Labs: with Screenshots on, one capture bar in the picker (Screenshot or Record; Area, Window, or Full screen), no dim before a drag, Shift alone starts Annotate on the window under the pointer, and a Trash target shows while a card is dragged (macOS)",
+    ),
+    key(
         "labs.annotate_shortcut_pastes",
         Kind::Bool,
         "Labs: pressing the Annotate shortcut while a finished capture's capsule shows Paste, with no list open, pastes it into the app in front as clicking Paste does; the next press records, and a capsule with a suggestion still opens the search (macOS)",
@@ -769,6 +784,11 @@ pub(super) const KEYS: &[Key] = &[
         "labs.meeting_radar_terms",
         Kind::Json,
         "Labs: watched names or topics for Meeting radar, as a JSON list of strings or comma-separated text (macOS, developer builds)",
+    ),
+    key(
+        "labs.meet_app_speaker_names",
+        Kind::Bool,
+        "Labs: with meetings.speaker_names on, while a meeting records a call in the installed Google Meet app, Hex reads who the app's window shows speaking, through UI Automation, and names remote speakers in the transcript; browser tabs are never read (Windows)",
     ),
     key(
         "labs.hide_meeting_menu_bar_timer",
@@ -1240,6 +1260,7 @@ pub(super) const RETIRED: &[(&str, &str)] = &[
 pub(super) const NEEDS: &[(&str, &str)] = &[
     ("meetings.calendar.", "calendar"),
     ("meetings.speaker_names", "meeting_speaker_names"),
+    ("labs.meet_app_speaker_names", "meeting_speaker_names"),
     ("meetings.", "meetings"),
     ("labs.meeting_shortcut", "meetings"),
     ("labs.stop_any_call_recording", "meetings"),

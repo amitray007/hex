@@ -70,6 +70,15 @@ pub fn meeting_radar_terms() -> Vec<String> {
         .clone()
 }
 
+/// Labs › Google Meet speaker names: while a meeting records a
+/// call in a browser, read the installed Google Meet app's window for who is
+/// speaking (Windows; read where the speaker reader starts and at each of
+/// its looks).
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub fn meet_app_speaker_names() -> bool {
+    feature_on(Feature::MeetAppSpeakerNames)
+}
+
 /// Labs › Hide meeting timer in menu bar: while a meeting records on macOS,
 /// omit the elapsed-time text beside Hex's recording icon in the menu bar
 /// (read on each status-item refresh, so toggling takes effect at once).
@@ -391,6 +400,13 @@ pub fn liquid_glass_hud() -> bool {
     feature_on(Feature::LiquidGlassHud)
 }
 
+/// Labs › Classic indicator: the dictation HUD draws Hex's classic slim red
+/// recording bar and processing orb instead of Dot scope (every OS; read at
+/// HUD placement, hover-lock gating, event handling, and frame rendering).
+pub fn classic_indicator() -> bool {
+    feature_on(Feature::ClassicIndicator)
+}
+
 /// Labs › Voice remote: short standalone spoken commands scroll the
 /// OpenCode or frontmost window and switch OpenCode sessions silently, with
 /// a brief HUD echo and no paste (macOS developer builds; read only when a
@@ -406,6 +422,14 @@ pub fn voice_remote() -> bool {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn voice_isolation() -> bool {
     feature_on(Feature::VoiceIsolation)
+}
+
+/// Keep a Bluetooth dictation microphone warm across dictations on macOS
+/// instead of closing it on media playback or after the 20 s burst window
+/// (macOS; read at startup and on every owner reconcile pass).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn keep_bluetooth_mic_warm() -> bool {
+    feature_on(Feature::KeepBluetoothMicWarm)
 }
 
 /// A paste on a Wayland desktop without data-control (GNOME) snapshots and
@@ -460,6 +484,13 @@ pub fn screenshots() -> bool {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn screenshot_auto_close() -> bool {
     feature_on(Feature::ScreenshotAutoClose)
+}
+
+/// Labs › Unified capture: one capture bar for screenshots and recordings,
+/// a finer crosshair, Shift to annotate, and a Trash target for cards (macOS).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn unified_capture() -> bool {
+    feature_on(Feature::UnifiedCapture)
 }
 
 /// Annotate's rolling 15 s display replay buffer (`SCClipBufferingOutput`,
