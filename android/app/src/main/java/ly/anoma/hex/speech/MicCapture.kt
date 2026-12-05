@@ -9,6 +9,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -383,12 +384,13 @@ internal class MicCapture(
                 hasFocus = runCatching {
                     audioManager?.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
                 }.getOrDefault(false)
-                val btComm = runCatching {
+                // Android 11: the communication-device API is Android 12+, so the microphone keeps the default route.
+                val btComm = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) null else runCatching {
                     audioManager?.availableCommunicationDevices?.firstOrNull {
                         it.type == AudioDeviceInfo.TYPE_BLE_HEADSET || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
                     }
                 }.getOrNull()
-                if (btComm != null) {
+                if (btComm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     routedBt = runCatching { audioManager?.setCommunicationDevice(btComm) == true }.getOrDefault(false)
                     runCatching {
                         audioManager?.getDevices(AudioManager.GET_DEVICES_INPUTS)?.firstOrNull {
@@ -445,7 +447,7 @@ internal class MicCapture(
                 if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) record.stop()
             } finally {
                 try { record.release() } finally {
-                    if (routedBt) runCatching { audioManager?.clearCommunicationDevice() }
+                    if (routedBt && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) runCatching { audioManager?.clearCommunicationDevice() }
                     if (hasFocus) runCatching { audioManager?.abandonAudioFocusRequest(focusRequest) }
                 }
             }

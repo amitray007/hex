@@ -20,6 +20,7 @@ The `android-11` branch is upstream `dev` plus a small patch:
 - Vibration uses the single `Vibrator` service on Android 11, where `VibratorManager` does not exist.
 - Diagnostics reads the processor name only where Android 12's `Build.SOC_*` fields exist.
 - The Android 14 subtype helpers carry `@RequiresApi(34)`.
+- Dictation routes the microphone to a Bluetooth headset only on Android 12+, where `setCommunicationDevice` exists.
 
 ## How releases happen
 
