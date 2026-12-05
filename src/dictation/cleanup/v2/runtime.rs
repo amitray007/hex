@@ -1,26 +1,19 @@
-//! The v2 model on disk and the warm thread that runs it.
-//!
-//! The model is not downloaded: it is whatever folder a person puts at
-//! `<models>/cleanup-v2/` (or `HEX_CLEANUP_V2_DIR`), holding
-//! - `CleanupTaggerV2.mlpackage`, the Core ML package;
-//! - `tokenizer.json`, its Hugging Face tokenizer;
-//! - optionally `runtime.json`, how its answer is decoded.
-//!
-//! The package is compiled once, on the CPU, into
-//! `CleanupTaggerV2.<digest>.mlmodelc`, named for every package file (including weights) so
-//! a new export is compiled again. The compile goes to a staging folder that
-//! is renamed into place, under the folder's install lock, as v1's install
-//! does. Then one thread keeps the model, its tokenizer, and its decode
-//! warm (v1's [`Tagger`]), tokenizes each line, and answers by the deadline
-//! a dictation gives it.
+//! Schema-2 loader plus shared bundle paths and Core ML compilation.
+//! The default schema-3 bundle lives in `<models>/cleanup-v3/`; explicit
+//! model-directory overrides can still load schema 2 for Pure comparisons.
 
-use std::path::{Path, PathBuf};
+#[cfg(any(target_os = "macos", test))]
+use std::path::Path;
+use std::path::PathBuf;
 
 use serde::Deserialize;
 
+#[cfg(any(target_os = "macos", test))]
 use super::super::stage::Skip;
 use super::bpe::Bpe;
-use super::decode::{ACTIONS, CASES, Decode, PUNCTS, SCHEMA, SPANS, WordLogits};
+#[cfg(any(target_os = "macos", test))]
+use super::decode::{ACTIONS, CASES, PUNCTS, SPANS};
+use super::decode::{Decode, SCHEMA, WordLogits};
 
 #[cfg(any(target_os = "macos", test))]
 pub(super) const PACKAGE: &str = "CleanupTaggerV2.mlpackage";
@@ -75,7 +68,7 @@ pub(super) fn settings(json: Option<&str>) -> Result<Settings, String> {
         });
     };
     let file: RuntimeFile = serde_json::from_str(json)
-        .map_err(|error| format!("the cleanup v2 runtime.json is unreadable: {error}"))?;
+        .map_err(|error| format!("the cleanup runtime.json is unreadable: {error}"))?;
     if let Some(schema) = &file.schema {
         for (head, labels) in SCHEMA {
             let found = schema
@@ -85,7 +78,7 @@ pub(super) fn settings(json: Option<&str>) -> Result<Settings, String> {
                 .unwrap_or_default();
             if !found.iter().map(String::as_str).eq(labels.iter().copied()) {
                 return Err(format!(
-                    "the cleanup v2 model's {head} labels are not this decoder's"
+                    "the cleanup model's {head} labels are not this decoder's"
                 ));
             }
         }
@@ -104,6 +97,7 @@ pub(super) fn settings(json: Option<&str>) -> Result<Settings, String> {
 }
 
 /// True when neither cleanup model-directory override is set.
+#[cfg(not(test))]
 pub(super) fn uses_default_folder() -> bool {
     ["HEX_CLEANUP_MODEL_DIR", "HEX_CLEANUP_V2_DIR"]
         .iter()
@@ -111,7 +105,7 @@ pub(super) fn uses_default_folder() -> bool {
 }
 
 /// Explicit `HEX_CLEANUP_MODEL_DIR`, legacy `HEX_CLEANUP_V2_DIR`, or
-/// `<models>/cleanup-v2`, in that priority order.
+/// `<models>/cleanup-v3`, in that priority order.
 pub(super) fn folder() -> color_eyre::eyre::Result<PathBuf> {
     match ["HEX_CLEANUP_MODEL_DIR", "HEX_CLEANUP_V2_DIR"]
         .iter()
@@ -119,7 +113,7 @@ pub(super) fn folder() -> color_eyre::eyre::Result<PathBuf> {
         .find(|folder| !folder.is_empty())
     {
         Some(folder) if !folder.is_empty() => Ok(PathBuf::from(folder)),
-        _ => Ok(crate::transcription::models::models_dir()?.join("cleanup-v2")),
+        _ => Ok(crate::transcription::models::models_dir()?.join("cleanup-v3")),
     }
 }
 
@@ -185,7 +179,7 @@ pub(super) fn compiled_for(
         return Ok(target);
     }
     let failed = |error: std::io::Error| {
-        Skip::Failed(format!("could not compile the cleanup v2 model: {error}"))
+        Skip::Failed(format!("could not compile the cleanup model: {error}"))
     };
     let lock = std::fs::File::create(folder.join(".install.lock")).map_err(failed)?;
     fs2::FileExt::lock_exclusive(&lock).map_err(failed)?;
@@ -201,12 +195,12 @@ pub(super) fn compiled_for(
     {
         let _ = std::fs::remove_dir_all(&staging);
         return Err(Skip::Failed(format!(
-            "could not compile the cleanup v2 model: {error}"
+            "could not compile the cleanup model: {error}"
         )));
     }
     tracing::info!(
         elapsed_ms = started.elapsed().as_millis() as u64,
-        "the cleanup v2 model is compiled"
+        "the cleanup model is compiled"
     );
     // An earlier export's compiled model is never loaded again.
     for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
@@ -273,7 +267,7 @@ pub(super) fn score_before<M>(
             return Err("cleanup model returned non-finite logits".into());
         }
         if heads.len() != window.input_ids.len() {
-            return Err("the cleanup v2 model answered fewer tokens than it was given".into());
+            return Err("the cleanup model answered fewer tokens than it was given".into());
         }
         for (local, &at) in window.first.iter().enumerate() {
             let index = window.words.start + local;
@@ -285,7 +279,7 @@ pub(super) fn score_before<M>(
         }
     }
     if scored.iter().any(Option::is_none) {
-        return Err("the cleanup v2 model answered fewer words than it was given".into());
+        return Err("the cleanup model answered fewer words than it was given".into());
     }
     Ok(Scored {
         words: scored.into_iter().flatten().collect(),
@@ -298,7 +292,7 @@ pub(super) use core_ml::CoreMlV2;
 #[cfg(target_os = "macos")]
 pub(super) use core_ml::run;
 
-/// Core ML on the CPU, through v1's bridge for compiling and loading and
+/// Core ML on the CPU, through the shared bridge for compiling and loading and
 /// `hex_cleanup_tagger_v2_run` for the four heads.
 #[cfg(target_os = "macos")]
 mod core_ml {
@@ -330,7 +324,7 @@ mod core_ml {
         let length = i32::try_from(count)
             .ok()
             .filter(|&length| length > 0)
-            .ok_or("the cleanup v2 model was given no words")?;
+            .ok_or("the cleanup model was given no words")?;
         let mut action = vec![0.0_f32; count * ACTIONS];
         let mut punct = vec![0.0_f32; count * PUNCTS];
         let mut casing = vec![0.0_f32; count * CASES];
@@ -383,14 +377,7 @@ mod core_ml {
             use super::{RUNTIME, Skip, TOKENIZER};
             let folder = super::folder().map_err(|error| Skip::Failed(error.to_string()))?;
             let started = std::time::Instant::now();
-            let compiled = match super::compiled(&folder, compile) {
-                Ok(compiled) => compiled,
-                Err(Skip::NotInstalled) if super::uses_default_folder() => {
-                    super::super::super::model::start_install_v2();
-                    return Err(Skip::ModelMissing);
-                }
-                Err(skip) => return Err(skip),
-            };
+            let compiled = super::compiled(&folder, compile)?;
             let read = |name: &str| std::fs::read_to_string(folder.join(name));
             let tokenizer = read(TOKENIZER)
                 .map_err(|error| error.to_string())
@@ -398,7 +385,7 @@ mod core_ml {
                 .map_err(Skip::Failed)?;
             let settings = super::settings(read(RUNTIME).ok().as_deref()).map_err(Skip::Failed)?;
             let model = load(&compiled).map_err(|error| {
-                tracing::warn!(%error, "could not load the cleanup v2 model");
+                tracing::warn!(%error, "could not load the cleanup model");
                 // A compiled model Core ML cannot load is compiled again.
                 let _ = std::fs::remove_dir_all(&compiled);
                 Skip::Failed(error)
@@ -419,13 +406,9 @@ mod core_ml {
                 warm_up_ms = started.elapsed().as_millis() as u64 - loaded_ms,
                 keep_bias = warm.settings.decode.keep_bias,
                 min_edit_prob = warm.settings.decode.min_edit_prob,
-                "the cleanup v2 model is loaded"
+                "the cleanup model is loaded"
             );
             Ok(warm)
-        }
-
-        fn run(warm: &Self::Model, words: &Vec<String>) -> Result<super::Scored, String> {
-            super::score(warm, words, run)
         }
 
         fn run_before(
@@ -528,7 +511,7 @@ mod tests {
         assert_eq!(
             compiled(&folder, failing),
             Err(Skip::Failed(
-                "could not compile the cleanup v2 model: Core ML could not read the model".into()
+                "could not compile the cleanup model: Core ML could not read the model".into()
             ))
         );
         assert!(!folder.join(".CleanupTaggerV2.compiling").exists());

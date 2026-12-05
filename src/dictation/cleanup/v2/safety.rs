@@ -4,17 +4,12 @@ use super::super::guard::ProtectedTerms;
 use super::decode::Action;
 use super::itn::norm;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
-pub(crate) enum GuardMode {
-    #[default]
-    Shipped,
-    Pure,
-}
-
 /// Structured tokens must not be repunctuated. Plain integers may change
 /// trailing clause punctuation, but remain deletion-protected and case-locked.
 pub(super) fn surface_locked(word: &str) -> bool {
-    word.contains(['@', '/', '\\', '_', '`', '-'])
+    word.chars().any(super::atoms::cjk)
+        || word.contains(['。', '、', '，', '！', '？', '：', '；'])
+        || word.contains(['@', '/', '\\', '_', '`', '-'])
         || word.starts_with("--")
         || word.chars().any(char::is_numeric) && !norm(word).chars().all(|c| c.is_ascii_digit())
         || word
@@ -41,7 +36,15 @@ fn protected(word: &str, terms: &ProtectedTerms) -> bool {
         || word.contains('-')
         || matches!(
             bare.as_str(),
-            "no" | "not" | "never" | "none" | "nothing" | "nobody" | "cannot" | "neither" | "nor"
+            "no" | "not"
+                | "never"
+                | "none"
+                | "nothing"
+                | "nobody"
+                | "cannot"
+                | "neither"
+                | "nor"
+                | "without"
         )
         || bare.ends_with("n't")
 }
@@ -152,6 +155,26 @@ pub(super) fn enforce(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn without_is_protected_from_every_unpaired_deletion() {
+        for action in [
+            Action::DeleteFiller,
+            Action::DeleteRestart,
+            Action::DeleteCorrection,
+        ] {
+            for word in ["without", "Without,"] {
+                let words = ["estimates", word, "it,", "with", "it"];
+                let mut actions = [Action::Keep, action, action, Action::Keep, Action::Keep];
+                enforce(
+                    &words,
+                    &mut actions,
+                    &[false; 5],
+                    &ProtectedTerms::default(),
+                );
+                assert_eq!(actions, [Action::Keep; 5]);
+            }
+        }
+    }
     #[test]
     fn kernel_is_atomic_and_quotative_check_uses_right_context() {
         for (text, keep) in [

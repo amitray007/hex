@@ -3,7 +3,7 @@
 //!
 //! Reads `cleanup_tagger_v2.int8.onnx` (preferred, 32.5 MB) or
 //! `cleanup_tagger_v2.onnx` (fp32 fallback) alongside `tokenizer.json` and
-//! optional `runtime.json` from `<models>/cleanup-v2/` (or
+//! optional `runtime.json` from an explicit schema-2 folder (
 //! `HEX_CLEANUP_V2_DIR`). If the model or tokenizer is missing, loading
 //! returns `Skip::NotInstalled` so dictations paste as heard without error.
 //!
@@ -61,7 +61,7 @@ pub(super) fn model_path(folder: &Path) -> Result<PathBuf, Skip> {
 }
 
 impl Loaded {
-    /// Loads and optimizes an ONNX cleanup v2 export from `path`.
+    /// Loads and optimizes an ONNX cleanup export from `path`.
     pub(super) fn from_path(path: &Path) -> Result<Self, String> {
         Self::with_heads(
             path,
@@ -108,7 +108,7 @@ pub(super) fn load_from(folder: &Path) -> Result<Warm<Loaded>, Skip> {
     let mut settings = runtime::settings(read(RUNTIME).ok().as_deref()).map_err(Skip::Failed)?;
     settings.max_tokens = settings.max_tokens.min(256);
     let model = Loaded::from_path(&path).map_err(|error| {
-        tracing::warn!(%error, "could not load the cleanup v2 ONNX model");
+        tracing::warn!(%error, "could not load the cleanup ONNX model");
         Skip::Failed(error)
     })?;
     let warm = Warm {
@@ -125,7 +125,7 @@ pub(super) fn load_from(folder: &Path) -> Result<Warm<Loaded>, Skip> {
         model = %path.file_name().unwrap_or_default().to_string_lossy(),
         keep_bias = warm.settings.decode.keep_bias,
         min_edit_prob = warm.settings.decode.min_edit_prob,
-        "the cleanup v2 ONNX model is loaded"
+        "the cleanup ONNX model is loaded"
     );
     Ok(warm)
 }
@@ -143,18 +143,7 @@ impl super::super::tagger::Runtime for OnnxV2 {
 
     fn load(&self) -> Result<Self::Model, Skip> {
         let folder = runtime::folder().map_err(|error| Skip::Failed(error.to_string()))?;
-        match load_from(&folder) {
-            Err(Skip::NotInstalled) if runtime::uses_default_folder() => {
-                #[cfg(not(test))]
-                super::super::model::start_install_v2();
-                Err(Skip::ModelMissing)
-            }
-            other => other,
-        }
-    }
-
-    fn run(warm: &Self::Model, words: &Vec<String>) -> Result<Scored, String> {
-        runtime::score(warm, words, run)
+        load_from(&folder)
     }
 
     fn run_before(

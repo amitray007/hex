@@ -627,6 +627,7 @@ impl Profiles {
                 labs.clean_up_what_i_say,
                 &corrected,
                 &crate::dictation::cleanup::Dictation {
+                    model: context.transcription_model,
                     language,
                     style,
                     numbers_only,
@@ -1226,7 +1227,10 @@ fn prepare_transcript(
     let transcript = if labs.spoken_formatting {
         formatted = crate::dictation::spoken_formatting::apply(transcript);
         formatted.as_str()
-    } else if labs.clean_up_what_i_say {
+    } else if labs.clean_up_what_i_say
+        && crate::dictation::cleanup::applies_to(language)
+        && labs.dictation_style != Some(DictationStyle::Verbatim)
+    {
         formatted = crate::dictation::spoken_formatting::apply_paired_quotes(transcript);
         formatted.as_str()
     } else {
@@ -1469,6 +1473,7 @@ mod tests {
 
     fn context(application: &str, url: Option<&str>) -> ContextSnapshot {
         ContextSnapshot {
+            transcription_model: None,
             application: Some(application.into()),
             browser_url: url.map(|url| Url::parse(url).unwrap()),
             window_title: None,
@@ -2147,7 +2152,7 @@ mod tests {
         crate::dictation::cleanup::stand_in_v2(Some(Ok(&["um", "so"])));
 
         let cleaned = run(said, "en", Source::Dictation, on);
-        assert_eq!(cleaned.text, "Call Ravi on Thursday.");
+        assert_eq!(cleaned.text, "call Ravi on Thursday.");
         let observation = cleaned.observation.as_ref().unwrap();
         assert_eq!(observation.profile, "Clean up what I say");
         assert_eq!((&observation.model, &observation.fallback), (&None, &None));
@@ -2187,6 +2192,34 @@ mod tests {
             "call Ravi on Thursday"
         );
         crate::dictation::cleanup::stand_in_v2(None);
+    }
+
+    #[test]
+    fn paired_quote_cleanup_obeys_language_and_verbatim_gates() {
+        let raw = "quote hello unquote";
+        let on = DictationLabs {
+            clean_up_what_i_say: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            prepare_transcript(raw, "en", Source::Dictation, on),
+            "\"hello\""
+        );
+        for language in ["es", "auto"] {
+            assert_eq!(
+                prepare_transcript(raw, language, Source::Dictation, on),
+                raw
+            );
+        }
+        assert_eq!(prepare_transcript(raw, "en", Source::TypedText, on), raw);
+        let verbatim = DictationLabs {
+            dictation_style: Some(DictationStyle::Verbatim),
+            ..on
+        };
+        assert_eq!(
+            prepare_transcript(raw, "en", Source::Dictation, verbatim),
+            raw
+        );
     }
 
     /// A tagger that is still downloading, late, or broken pastes the
@@ -3309,7 +3342,7 @@ mod tests {
         );
         assert_eq!(
             on.text,
-            "Yeah I don't know. And the canvas UI could be nicer and sort of clean"
+            "yeah I don't know. And the canvas UI could be nicer and sort of clean"
         );
         crate::dictation::cleanup::stand_in_v2(None);
 

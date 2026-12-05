@@ -53,6 +53,10 @@ pub(super) fn entries(
             super::classic_indicator::FRENCH,
             super::meet_app::FRENCH,
             super::bluetooth_warm::FRENCH,
+            super::airpods_direct::FRENCH,
+            super::airpods_stereo::FRENCH,
+            super::meeting_events::FRENCH,
+            super::rise_and_fall::FRENCH,
         ],
         Language::Portuguese => &[
             PORTUGUESE,
@@ -84,6 +88,10 @@ pub(super) fn entries(
             super::classic_indicator::PORTUGUESE,
             super::meet_app::PORTUGUESE,
             super::bluetooth_warm::PORTUGUESE,
+            super::airpods_direct::PORTUGUESE,
+            super::airpods_stereo::PORTUGUESE,
+            super::meeting_events::PORTUGUESE,
+            super::rise_and_fall::PORTUGUESE,
         ],
         Language::Russian => &[
             RUSSIAN,
@@ -115,6 +123,10 @@ pub(super) fn entries(
             super::classic_indicator::RUSSIAN,
             super::meet_app::RUSSIAN,
             super::bluetooth_warm::RUSSIAN,
+            super::airpods_direct::RUSSIAN,
+            super::airpods_stereo::RUSSIAN,
+            super::meeting_events::RUSSIAN,
+            super::rise_and_fall::RUSSIAN,
         ],
         Language::Hungarian => &[
             HUNGARIAN,
@@ -146,6 +158,10 @@ pub(super) fn entries(
             super::classic_indicator::HUNGARIAN,
             super::meet_app::HUNGARIAN,
             super::bluetooth_warm::HUNGARIAN,
+            super::airpods_direct::HUNGARIAN,
+            super::airpods_stereo::HUNGARIAN,
+            super::meeting_events::HUNGARIAN,
+            super::rise_and_fall::HUNGARIAN,
         ],
         Language::Turkish => &[
             TURKISH,
@@ -177,6 +193,10 @@ pub(super) fn entries(
             super::classic_indicator::TURKISH,
             super::meet_app::TURKISH,
             super::bluetooth_warm::TURKISH,
+            super::airpods_direct::TURKISH,
+            super::airpods_stereo::TURKISH,
+            super::meeting_events::TURKISH,
+            super::rise_and_fall::TURKISH,
         ],
     };
 
