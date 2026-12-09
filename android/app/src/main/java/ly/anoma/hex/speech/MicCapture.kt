@@ -379,7 +379,7 @@ internal class MicCapture(
         var hasFocus = false
         var routedBt = false
         val record = AudioRecord.Builder()
-            .apply { ticket.audio?.let { setContext(it) } }
+            .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) ticket.audio?.let { setContext(it) } }
             .setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION)
             .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_IN_MONO)
                 .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())

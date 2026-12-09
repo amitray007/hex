@@ -21,6 +21,7 @@ The `android-11` branch is upstream `dev` plus a small patch:
 - Diagnostics reads the processor name only where Android 12's `Build.SOC_*` fields exist.
 - The Android 14 subtype helpers carry `@RequiresApi(34)`.
 - Dictation routes the microphone to a Bluetooth headset only on Android 12+, where `setCommunicationDevice` exists.
+- The speech recognizer for apps opens the microphone as Hex on Android 11. Android 12+ opens it for the calling app.
 
 ## How releases happen
 

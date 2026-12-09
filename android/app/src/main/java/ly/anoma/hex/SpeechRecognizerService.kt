@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextParams
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionService
 import android.speech.RecognizerIntent
@@ -93,7 +94,8 @@ class HexRecognitionService : RecognitionService() {
                 ready = false
                 ended = false
                 val asked = intent?.getLongExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 0L) ?: 0L
-                val audio = runCatching {
+                // Android 11: attribution sources are Android 12+, so the microphone opens as Hex.
+                val audio = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) null else runCatching {
                     createContext(ContextParams.Builder().setNextAttributionSource(callback.callingAttributionSource).build())
                 }.getOrNull()
                 capture.start(speech.options(null), end = SpeechEnd(SpeechRecognizerLab.quietMs(asked), SpeechRecognizerLab.WAIT_MS),
