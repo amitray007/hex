@@ -49,8 +49,8 @@ pub fn meeting_microphone_mute() -> bool {
 }
 
 /// While a meeting records, a dictation's capture leaves the microphone out
-/// of the meeting's track (macOS; read as each microphone packet reaches the
-/// track, so turning the lab off restores audio at once).
+/// of the meeting's track (macOS and Windows; read as each microphone packet
+/// reaches the track, so turning the lab off restores audio at once).
 pub fn meeting_exclude_dictation() -> bool {
     feature_on(Feature::MeetingExcludeDictation)
 }
@@ -613,8 +613,9 @@ pub fn annotate_pointer_screen() -> bool {
     feature_on(Feature::AnnotatePointerScreen)
 }
 
-/// The screenshot shortcut takes an area or a window (macOS; read by the
-/// session tap on each key press, so nothing runs while it is off).
+/// The capture toolbar shortcut opens capture, and the direct area/window
+/// shortcuts capture at once (macOS; read by the session tap on each key
+/// press, so nothing runs while it is off).
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn screenshots() -> bool {
     feature_on(Feature::Screenshots)

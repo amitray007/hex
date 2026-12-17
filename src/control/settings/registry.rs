@@ -788,7 +788,7 @@ pub(super) const KEYS: &[Key] = &[
     key(
         "labs.screenshots",
         Kind::Bool,
-        "Labs: screenshots.hotkey (command+shift+4) drags out an area or, after space, picks a window; the image is copied and saved to screenshots.folder (macOS)",
+        "Labs: screenshots.hotkey (control+option+command+1 in dev builds, command+shift+4 in stable) opens the capture toolbar; the image is copied and saved to screenshots.folder (macOS)",
     ),
     key(
         "labs.screen_recording",
@@ -873,7 +873,7 @@ pub(super) const KEYS: &[Key] = &[
     key(
         "labs.meeting_exclude_dictation",
         Kind::Bool,
-        "Labs: while a meeting records, Hex's microphone goes silent in the recording while you dictate and comes back when the dictation ends; a microphone muted by hand stays muted, and the call's own audio keeps recording (macOS)",
+        "Labs: while a meeting records, Hex's microphone goes silent in the recording while you dictate and comes back when the dictation ends; a microphone muted by hand stays muted, and the call's own audio keeps recording (macOS and Windows)",
     ),
     key(
         "labs.meeting_microphone_mute",

@@ -1333,6 +1333,7 @@ mod tests {
 
         for key in [
             "screenshots.hotkey",
+            "screenshots.area_hotkey",
             "screenshots.window_hotkey",
             "screenshots.screen_hotkey",
             "screenshots.history_hotkey",
@@ -1356,6 +1357,7 @@ mod tests {
             "screenshots.save_file",
             "screenshots.copy_file",
             "screenshots.quick_access",
+            "screenshots.confirm_delete",
             "screenshots.destination",
         ] {
             assert_eq!(Feature::for_settings_key(key), Some(Feature::Screenshots));
