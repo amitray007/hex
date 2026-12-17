@@ -1,16 +1,16 @@
 {
-  "versionCode": 3193,
-  "versionName": "0.2.3-preview.3193",
+  "versionCode": 3203,
+  "versionName": "0.2.3-preview.3203",
   "version": "0.2.3",
   "minSdk": 30,
-  "published": "2026-12-16",
-  "commit": "66e2c2c67528a300639a39d86543bc75edb47705",
+  "published": "2026-12-17",
+  "commit": "92c1d59fc67321d13fc1c9ecd1a5f059fcf5a686",
   "apk": {
-    "url": "https://github.com/amitray007/hex/releases/download/android11-3193/HexAndroid11-0.2.3-preview.3193.apk",
-    "size": 76770650,
-    "sha256": "9bfabac14c22d932da83f19d1063b9986223b1ef90d8a3108a0b320a1e38f2fe"
+    "url": "https://github.com/amitray007/hex/releases/download/android11-3203/HexAndroid11-0.2.3-preview.3203.apk",
+    "size": 76770654,
+    "sha256": "530635e2547c28375609a6fab466fe58d9f3836f3f0d16026277e5303b4ed4ad"
   },
   "notes": [
-    "Synced with Hex upstream eeaf55ff7d4b"
+    "Synced with Hex upstream de371f656275"
   ]
 }
